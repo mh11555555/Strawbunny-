@@ -24,47 +24,50 @@ async function api(method, path, body) {
   return text ? JSON.parse(text) : null
 }
 const sql = (query) => api('POST', '/database/query', { query })
-process.on('unhandledRejection', (e) => {
-  console.log(`::error::${String(e?.message ?? e).replace(/\s+/g, ' ').slice(0, 500)}`)
+
+async function main() {
+  // 1. Database: apply each file in supabase/migrations once, in order.
+  await sql(`create table if not exists public._migrations (name text primary key, applied_at timestamptz default now());
+    alter table public._migrations enable row level security;`)
+  let done = new Set((await sql('select name from public._migrations')).map((r) => r.name))
+  const [{ old }] = await sql("select to_regclass('public.couples') is not null as old")
+  if (!done.size && old) { // set up before this list existed
+    await sql("insert into public._migrations (name) values ('001_init.sql')")
+    done = new Set(['001_init.sql'])
+  }
+  for (const file of readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort()) {
+    if (done.has(file)) continue
+    await sql(readFileSync(`supabase/migrations/${file}`, 'utf8') + `\ninsert into public._migrations (name) values ('${file}');`)
+    console.log(`Database: applied ${file}`)
+  }
+  console.log('Database: up to date')
+
+  // 2. Logins: no confirmation email needed, so you can sign in right away.
+  await api('PATCH', '/config/auth', { mailer_autoconfirm: true })
+  console.log('Logins: email confirmation turned off')
+
+  // 3. Server secrets.
+  const existing = new Set((await api('GET', '/secrets')).map((s) => s.name))
+  const secrets = []
+  // Optional, for a future AI check-in (supabase/functions/checkin). The app works without it.
+  if (anthropicKey) secrets.push({ name: 'ANTHROPIC_API_KEY', value: anthropicKey })
+  if (!existing.has('VAPID_PRIVATE_KEY') || !existing.has('VAPID_PUBLIC_KEY')) {
+    const v = webpush.generateVAPIDKeys()
+    secrets.push({ name: 'VAPID_PUBLIC_KEY', value: v.publicKey }, { name: 'VAPID_PRIVATE_KEY', value: v.privateKey })
+    console.log('Notifications: created notification keys')
+  }
+  if (secrets.length) await api('POST', '/secrets', secrets)
+  console.log(`Secrets: ${secrets.length ? 'updated ' + secrets.map((s) => s.name).join(', ') : 'nothing to change'}`)
+
+  // 4. Public values for the app.
+  const keys = await api('GET', '/api-keys?reveal=false')
+  const anon = keys.find((k) => k.name === 'anon')?.api_key || keys.find((k) => k.type === 'publishable')?.api_key
+  if (!anon) throw new Error('Could not find the anon / publishable key')
+  if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `url=https://${ref}.supabase.co\nanon=${anon}\n`)
+  console.log('App settings: ready')
+}
+
+main().catch((e) => {
+  console.log(`::error::Setup failed: ${String(e?.stack ?? e).replace(/\s+/g, ' ').slice(0, 600)}`)
   process.exit(1)
 })
-
-// 1. Database: apply each file in supabase/migrations once, in order.
-await sql(`create table if not exists public._migrations (name text primary key, applied_at timestamptz default now());
-  alter table public._migrations enable row level security;`)
-let done = new Set((await sql('select name from public._migrations')).map((r) => r.name))
-const [{ old }] = await sql("select to_regclass('public.couples') is not null as old")
-if (!done.size && old) { // set up before this list existed
-  await sql("insert into public._migrations (name) values ('001_init.sql')")
-  done = new Set(['001_init.sql'])
-}
-for (const file of readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort()) {
-  if (done.has(file)) continue
-  await sql(readFileSync(`supabase/migrations/${file}`, 'utf8') + `\ninsert into public._migrations (name) values ('${file}');`)
-  console.log(`Database: applied ${file}`)
-}
-console.log('Database: up to date')
-
-// 2. Logins: no confirmation email needed, so you can sign in right away.
-await api('PATCH', '/config/auth', { mailer_autoconfirm: true })
-console.log('Logins: email confirmation turned off')
-
-// 3. Server secrets.
-const existing = new Set((await api('GET', '/secrets')).map((s) => s.name))
-const secrets = []
-// Optional, for a future AI check-in (supabase/functions/checkin). The app works without it.
-if (anthropicKey) secrets.push({ name: 'ANTHROPIC_API_KEY', value: anthropicKey })
-if (!existing.has('VAPID_PRIVATE_KEY') || !existing.has('VAPID_PUBLIC_KEY')) {
-  const v = webpush.generateVAPIDKeys()
-  secrets.push({ name: 'VAPID_PUBLIC_KEY', value: v.publicKey }, { name: 'VAPID_PRIVATE_KEY', value: v.privateKey })
-  console.log('Notifications: created notification keys')
-}
-if (secrets.length) await api('POST', '/secrets', secrets)
-console.log(`Secrets: ${secrets.length ? 'updated ' + secrets.map((s) => s.name).join(', ') : 'nothing to change'}`)
-
-// 4. Public values for the app.
-const keys = await api('GET', '/api-keys?reveal=false')
-const anon = keys.find((k) => k.name === 'anon')?.api_key || keys.find((k) => k.type === 'publishable')?.api_key
-if (!anon) throw new Error('Could not find the anon / publishable key')
-if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `url=https://${ref}.supabase.co\nanon=${anon}\n`)
-console.log('App settings: ready')
