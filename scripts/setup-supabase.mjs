@@ -1,7 +1,7 @@
 // Sets up the Supabase project. Run by the GitHub deploy, safe to run again and again.
 // Needs: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF. Optional: ANTHROPIC_API_KEY.
 // Writes the project's public URL and anon key to GITHUB_OUTPUT for the app build.
-import { readFileSync, appendFileSync } from 'node:fs'
+import { readFileSync, readdirSync, appendFileSync } from 'node:fs'
 import webpush from 'web-push'
 
 const { SUPABASE_ACCESS_TOKEN: token, SUPABASE_PROJECT_REF: ref, ANTHROPIC_API_KEY: anthropicKey, GITHUB_OUTPUT } = process.env
@@ -22,13 +22,21 @@ async function api(method, path, body) {
 }
 const sql = (query) => api('POST', '/database/query', { query })
 
-// 1. Database: create tables and privacy rules the first time.
-const [{ ready }] = await sql("select to_regclass('public.couples') is not null as ready")
-if (ready) console.log('Database: already set up')
-else {
-  await sql(readFileSync('supabase/migrations/001_init.sql', 'utf8'))
-  console.log('Database: created tables and privacy rules')
+// 1. Database: apply each file in supabase/migrations once, in order.
+await sql(`create table if not exists public._migrations (name text primary key, applied_at timestamptz default now());
+  alter table public._migrations enable row level security;`)
+let done = new Set((await sql('select name from public._migrations')).map((r) => r.name))
+const [{ old }] = await sql("select to_regclass('public.couples') is not null as old")
+if (!done.size && old) { // set up before this list existed
+  await sql("insert into public._migrations (name) values ('001_init.sql')")
+  done = new Set(['001_init.sql'])
 }
+for (const file of readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort()) {
+  if (done.has(file)) continue
+  await sql(readFileSync(`supabase/migrations/${file}`, 'utf8') + `\ninsert into public._migrations (name) values ('${file}');`)
+  console.log(`Database: applied ${file}`)
+}
+console.log('Database: up to date')
 
 // 2. Logins: no confirmation email needed, so you can sign in right away.
 await api('PATCH', '/config/auth', { mailer_autoconfirm: true })
@@ -37,8 +45,8 @@ console.log('Logins: email confirmation turned off')
 // 3. Server secrets.
 const existing = new Set((await api('GET', '/secrets')).map((s) => s.name))
 const secrets = []
+// Optional, for a future AI check-in (supabase/functions/checkin). The app works without it.
 if (anthropicKey) secrets.push({ name: 'ANTHROPIC_API_KEY', value: anthropicKey })
-else if (!existing.has('ANTHROPIC_API_KEY')) console.log('::warning::No ANTHROPIC_API_KEY yet: the AI check-in will not work until you add it. See SETUP.md.')
 if (!existing.has('VAPID_PRIVATE_KEY') || !existing.has('VAPID_PUBLIC_KEY')) {
   const v = webpush.generateVAPIDKeys()
   secrets.push({ name: 'VAPID_PUBLIC_KEY', value: v.publicKey }, { name: 'VAPID_PRIVATE_KEY', value: v.privateKey })

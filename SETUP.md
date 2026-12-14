@@ -9,7 +9,7 @@ publishes the app to https://mh11555555.github.io/Strawbunny-/
 | Name | Where to get it |
 |---|---|
 | `SUPABASE_ACCESS_TOKEN` | supabase.com > profile picture > Account preferences > Access Tokens > Generate new token |
-| `ANTHROPIC_API_KEY` | console.anthropic.com > add a few dollars of credit > API Keys > Create key |
+| `ANTHROPIC_API_KEY` (optional, later) | Only for a future AI check-in. The app is fully free without it. |
 
 Then: GitHub > Actions > Deploy > Run workflow (or push any change).
 
