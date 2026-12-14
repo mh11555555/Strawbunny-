@@ -154,7 +154,7 @@ create policy "read ours" on period_starts for select using (couple_id = my_coup
 
 -- Pairing
 create or replace function create_couple(p_name text, p_role text) returns text
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare c uuid; code text;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
@@ -178,6 +178,12 @@ begin
   insert into profiles (id, couple_id, name, role) values (auth.uid(), c, p_name, p_role)
     on conflict (id) do update set couple_id = c, name = p_name, role = p_role;
 end $$;
+
+-- Let signed-in people use the tables (the rules above still decide which rows).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+revoke insert on profiles, couples, aspects from authenticated;
+grant execute on function create_couple(text, text), join_couple(text, text, text), my_couple(), can_see_cycle(uuid) to authenticated;
 
 -- Live updates
 alter publication supabase_realtime add table profiles, day_blocks, attention, period_starts, checkins, aspects, goals, messages;

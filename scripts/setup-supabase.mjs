@@ -1,0 +1,55 @@
+// Sets up the Supabase project. Run by the GitHub deploy, safe to run again and again.
+// Needs: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF. Optional: ANTHROPIC_API_KEY.
+// Writes the project's public URL and anon key to GITHUB_OUTPUT for the app build.
+import { readFileSync, appendFileSync } from 'node:fs'
+import webpush from 'web-push'
+
+const { SUPABASE_ACCESS_TOKEN: token, SUPABASE_PROJECT_REF: ref, ANTHROPIC_API_KEY: anthropicKey, GITHUB_OUTPUT } = process.env
+if (!token) {
+  console.error('::error::Add a repository secret named SUPABASE_ACCESS_TOKEN (Settings > Secrets and variables > Actions). See SETUP.md.')
+  process.exit(1)
+}
+
+async function api(method, path, body) {
+  const res = await fetch(`https://api.supabase.com/v1/projects/${ref}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`${method} ${path} failed (${res.status}): ${text.slice(0, 300)}`)
+  return text ? JSON.parse(text) : null
+}
+const sql = (query) => api('POST', '/database/query', { query })
+
+// 1. Database: create tables and privacy rules the first time.
+const [{ ready }] = await sql("select to_regclass('public.couples') is not null as ready")
+if (ready) console.log('Database: already set up')
+else {
+  await sql(readFileSync('supabase/migrations/001_init.sql', 'utf8'))
+  console.log('Database: created tables and privacy rules')
+}
+
+// 2. Logins: no confirmation email needed, so you can sign in right away.
+await api('PATCH', '/config/auth', { mailer_autoconfirm: true })
+console.log('Logins: email confirmation turned off')
+
+// 3. Server secrets.
+const existing = new Set((await api('GET', '/secrets')).map((s) => s.name))
+const secrets = []
+if (anthropicKey) secrets.push({ name: 'ANTHROPIC_API_KEY', value: anthropicKey })
+else if (!existing.has('ANTHROPIC_API_KEY')) console.log('::warning::No ANTHROPIC_API_KEY yet: the AI check-in will not work until you add it. See SETUP.md.')
+if (!existing.has('VAPID_PRIVATE_KEY') || !existing.has('VAPID_PUBLIC_KEY')) {
+  const v = webpush.generateVAPIDKeys()
+  secrets.push({ name: 'VAPID_PUBLIC_KEY', value: v.publicKey }, { name: 'VAPID_PRIVATE_KEY', value: v.privateKey })
+  console.log('Notifications: created notification keys')
+}
+if (secrets.length) await api('POST', '/secrets', secrets)
+console.log(`Secrets: ${secrets.length ? 'updated ' + secrets.map((s) => s.name).join(', ') : 'nothing to change'}`)
+
+// 4. Public values for the app.
+const keys = await api('GET', '/api-keys?reveal=false')
+const anon = keys.find((k) => k.name === 'anon')?.api_key || keys.find((k) => k.type === 'publishable')?.api_key
+if (!anon) throw new Error('Could not find the anon / publishable key')
+if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `url=https://${ref}.supabase.co\nanon=${anon}\n`)
+console.log('App settings: ready')

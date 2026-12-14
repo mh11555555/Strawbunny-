@@ -18,17 +18,15 @@ export type Me = { id: string; name: string; role: string; couple_id: string };
 
 /** Who is calling, and who their partner is. */
 export async function whoami(req: Request) {
-  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-  });
-  const { data: { user } } = await userClient.auth.getUser();
-  if (!user) throw new Error("not signed in");
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const db = admin();
+  const { data: { user } } = await db.auth.getUser(token);
+  if (!user) throw new Error("not signed in");
   const { data: me } = await db.from("profiles").select("id,name,role,couple_id").eq("id", user.id).single();
   if (!me?.couple_id) throw new Error("not paired yet");
   const { data: partner } = await db.from("profiles").select("id,name,role")
     .eq("couple_id", me.couple_id).neq("id", user.id).maybeSingle();
-  return { userClient, db, me: me as Me, partner: partner as { id: string; name: string; role: string } | null };
+  return { db, me: me as Me, partner: partner as { id: string; name: string; role: string } | null };
 }
 
 /** Send a notification to every phone a person has turned notifications on for. */

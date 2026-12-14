@@ -1,8 +1,6 @@
-import { supabase } from './supabase'
+import { callFn, supabase } from './supabase'
 
-const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
-
-export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Boolean(VAPID)
+export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 export const isInstalled = () =>
   window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
@@ -22,9 +20,11 @@ export async function enablePush(userId: string): Promise<string | null> {
   if (!pushSupported()) return 'Notifications need the app added to your Home Screen first.'
   const perm = await Notification.requestPermission()
   if (perm !== 'granted') return 'Notifications are turned off. You can allow them in iPhone Settings > Strawbunny.'
+  const { publicKey } = await callFn<{ publicKey: string }>('notify', { key: true })
+  if (!publicKey) return 'Notifications are not set up on the server yet.'
   const reg = (await registerSW()) ?? (await navigator.serviceWorker.ready)
   const sub = (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID!) }))
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }))
   const json = sub.toJSON()
   const { error } = await supabase.from('push_subs').upsert({ endpoint: json.endpoint!, user_id: userId, sub: json })
   return error ? error.message : null

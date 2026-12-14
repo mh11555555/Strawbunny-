@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const { messages, finish } = await req.json() as { messages: Turn[]; finish?: boolean };
-    const { userClient, db, me, partner } = await whoami(req);
+    const { db, me, partner } = await whoami(req);
     const him = partner?.name || "him";
     const turns = (messages ?? []).slice(-40).map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",
@@ -84,7 +84,7 @@ Keep her meaning; never invent things she did not say. Leave out small talk and 
     let items: { kind: string; text: string }[] = [];
     try { items = JSON.parse(raw).items ?? []; } catch { items = []; }
 
-    const { data: checkin, error } = await userClient.from("checkins")
+    const { data: checkin, error } = await db.from("checkins")
       .insert({ couple_id: me.couple_id, user_id: me.id, transcript: turns }).select("id").single();
     if (error) throw error;
     if (items.length) {
