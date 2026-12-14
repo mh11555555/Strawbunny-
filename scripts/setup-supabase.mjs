@@ -4,7 +4,9 @@
 import { readFileSync, readdirSync, appendFileSync } from 'node:fs'
 const { default: webpush } = await import('web-push').catch((e) => { console.log('::error::Could not load web-push: ' + e.message); process.exit(1) })
 
-const { SUPABASE_ACCESS_TOKEN: token, SUPABASE_PROJECT_REF: ref, ANTHROPIC_API_KEY: anthropicKey, GITHUB_OUTPUT } = process.env
+const { SUPABASE_PROJECT_REF: ref, ANTHROPIC_API_KEY: anthropicKey, GITHUB_OUTPUT } = process.env
+const token = (process.env.SUPABASE_ACCESS_TOKEN ?? '').trim().replace(/^Bearer\s+/i, '')
+if (token && !token.startsWith('sbp_')) console.log('::warning::SUPABASE_ACCESS_TOKEN does not look like a Supabase access token (those start with sbp_).')
 if (!token) {
   console.log('::error::Add a repository secret named SUPABASE_ACCESS_TOKEN (Settings > Secrets and variables > Actions). See SETUP.md.')
   process.exit(1)
