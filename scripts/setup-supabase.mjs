@@ -21,6 +21,10 @@ async function api(method, path, body) {
   return text ? JSON.parse(text) : null
 }
 const sql = (query) => api('POST', '/database/query', { query })
+process.on('unhandledRejection', (e) => {
+  console.log(`::error::${String(e?.message ?? e).replace(/\s+/g, ' ').slice(0, 500)}`)
+  process.exit(1)
+})
 
 // 1. Database: apply each file in supabase/migrations once, in order.
 await sql(`create table if not exists public._migrations (name text primary key, applied_at timestamptz default now());
