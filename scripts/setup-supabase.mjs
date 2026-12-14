@@ -28,7 +28,20 @@ async function api(method, path, body) {
 }
 const sql = (query) => api('POST', '/database/query', { query })
 
+async function appEnv() {
+  const keys = await api('GET', '/api-keys?reveal=false')
+  const anon = keys.find((k) => k.name === 'anon')?.api_key || keys.find((k) => k.type === 'publishable')?.api_key
+  if (!anon) throw new Error('Could not find the anon / publishable key')
+  return { url: `https://${ref}.supabase.co`, anon }
+}
+
 async function main() {
+  if (process.argv.includes('--app-env')) {
+    const { url, anon } = await appEnv()
+    appendFileSync(process.env.GITHUB_ENV, `VITE_SUPABASE_URL=${url}\nVITE_SUPABASE_ANON_KEY=${anon}\n`)
+    console.log('App settings: ready')
+    return
+  }
   // 1. Database: apply each file in supabase/migrations once, in order.
   await sql(`create table if not exists public._migrations (name text primary key, applied_at timestamptz default now());
     alter table public._migrations enable row level security;`)
@@ -62,12 +75,6 @@ async function main() {
   if (secrets.length) await api('POST', '/secrets', secrets)
   console.log(`Secrets: ${secrets.length ? 'updated ' + secrets.map((s) => s.name).join(', ') : 'nothing to change'}`)
 
-  // 4. Public values for the app.
-  const keys = await api('GET', '/api-keys?reveal=false')
-  const anon = keys.find((k) => k.name === 'anon')?.api_key || keys.find((k) => k.type === 'publishable')?.api_key
-  if (!anon) throw new Error('Could not find the anon / publishable key')
-  if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `url=https://${ref}.supabase.co\nanon=${anon}\n`)
-  console.log('App settings: ready')
 }
 
 main().catch((e) => {

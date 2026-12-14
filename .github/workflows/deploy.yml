@@ -17,9 +17,6 @@ env:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    outputs:
-      url: ${{ steps.setup.outputs.url }}
-      anon: ${{ steps.setup.outputs.anon }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,7 +31,11 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Deploy server functions
-        run: npx supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --use-api
+        # The AI check-in function (checkin) is kept for later and not deployed.
+        run: |
+          set -o pipefail
+          npx supabase functions deploy notify --project-ref "$SUPABASE_PROJECT_REF" --use-api 2>&1 | tee deploy.log || {
+            echo "::error::Function deploy failed: $(tail -c 900 deploy.log | tr '\n' ' ')"; exit 1; }
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
 
@@ -51,10 +52,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Get the app's public Supabase settings
+        run: node scripts/setup-supabase.mjs --app-env
         env:
-          VITE_SUPABASE_URL: ${{ needs.backend.outputs.url }}
-          VITE_SUPABASE_ANON_KEY: ${{ needs.backend.outputs.anon }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
