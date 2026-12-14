@@ -2,7 +2,8 @@
 // Needs: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF. Optional: ANTHROPIC_API_KEY.
 // Writes the project's public URL and anon key to GITHUB_OUTPUT for the app build.
 import { readFileSync, readdirSync, appendFileSync } from 'node:fs'
-const { default: webpush } = await import('web-push').catch((e) => { console.log('::error::Could not load web-push: ' + e.message); process.exit(1) })
+import * as webpushModule from 'web-push'
+const webpush = webpushModule.default ?? webpushModule
 
 const { SUPABASE_PROJECT_REF: ref, ANTHROPIC_API_KEY: anthropicKey, GITHUB_OUTPUT } = process.env
 const token = (process.env.SUPABASE_ACCESS_TOKEN ?? '').trim().replace(/^Bearer\s+/i, '')
