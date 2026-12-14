@@ -17,7 +17,10 @@ async function api(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const text = await res.text()
-  if (!res.ok) throw new Error(`${method} ${path} failed (${res.status}): ${text.slice(0, 300)}`)
+  if (!res.ok) {
+    console.log(`::error::${method} ${path.split('?')[0]} failed (${res.status}): ${text.replace(/\s+/g, ' ').slice(0, 400)}`)
+    process.exit(1)
+  }
   return text ? JSON.parse(text) : null
 }
 const sql = (query) => api('POST', '/database/query', { query })
