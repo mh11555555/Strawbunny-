@@ -30,6 +30,11 @@ async function api(method, path, body) {
     await sleep(20000)
     ;({ res, text } = await call(method, path, body))
   }
+  if (!res.ok && /ECONNREFUSED|connect/i.test(text)) {
+    // Say which parts of the project are up, to tell a Supabase outage from a problem on our side.
+    const h = await call('GET', '/health?services=db,db_postgres_user,pooler,rest,auth,realtime')
+    console.log(`::warning::Supabase health: ${h.text.replace(/\s+/g, ' ').slice(0, 900)}`)
+  }
   if (!res.ok) {
     console.log(`::error::${method} ${path.split('?')[0]} failed (${res.status}): ${text.replace(/\s+/g, ' ').slice(0, 400)}`)
     process.exit(1)
