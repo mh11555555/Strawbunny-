@@ -13,13 +13,23 @@ if (!token) {
   process.exit(1)
 }
 
-async function api(method, path, body) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function call(method, path, body) {
   const res = await fetch(`https://api.supabase.com/v1/projects/${ref}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  const text = await res.text()
+  return { res, text: await res.text() }
+}
+async function api(method, path, body) {
+  let { res, text } = await call(method, path, body)
+  // The database can refuse connections for a few minutes while it wakes up: wait and try again.
+  for (let i = 0; i < 12 && !res.ok && /ECONNREFUSED|ETIMEDOUT|connect|starting up|not ready/i.test(text); i++) {
+    console.log(`Database is not answering yet, trying again in 20s (${text.replace(/\s+/g, ' ').slice(0, 120)})`)
+    await sleep(20000)
+    ;({ res, text } = await call(method, path, body))
+  }
   if (!res.ok) {
     console.log(`::error::${method} ${path.split('?')[0]} failed (${res.status}): ${text.replace(/\s+/g, ' ').slice(0, 400)}`)
     process.exit(1)
@@ -27,6 +37,22 @@ async function api(method, path, body) {
   return text ? JSON.parse(text) : null
 }
 const sql = (query) => api('POST', '/database/query', { query })
+
+/** Free Supabase projects pause after about a week without use. Wake it up if so. */
+async function wakeUp() {
+  for (let i = 0; i < 40; i++) {
+    const { res, text } = await call('GET', '')
+    const status = res.ok ? JSON.parse(text).status : `error ${res.status}`
+    if (status === 'ACTIVE_HEALTHY') { if (i) console.log('Project: awake'); return }
+    if (i === 0) console.log(`Project status: ${status}`)
+    if (status === 'INACTIVE' || status === 'PAUSED') {
+      console.log('::warning::The Supabase project was paused (free projects pause after ~7 days unused). Waking it up now.')
+      await call('POST', '/restore')
+    }
+    await sleep(15000)
+  }
+  console.log('::warning::The Supabase project is still not reporting healthy; trying anyway.')
+}
 
 async function appEnv() {
   const keys = await api('GET', '/api-keys?reveal=false')
@@ -42,6 +68,7 @@ async function main() {
     console.log('App settings: ready')
     return
   }
+  await wakeUp()
   // 1. Database: apply each file in supabase/migrations once, in order.
   await sql(`create table if not exists public._migrations (name text primary key, applied_at timestamptz default now());
     alter table public._migrations enable row level security;`)
