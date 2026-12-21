@@ -14,11 +14,15 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [dark, setDark] = useState(getTheme() === 'dark')
+  const [partnerPhones, setPartnerPhones] = useState<number | null>(null)
 
   useEffect(() => {
     pushEnabled().then(setPush)
     supabase.from('couples').select('invite_code').single().then(({ data }) => setCode(data?.invite_code ?? ''))
   }, [])
+  useEffect(() => {
+    if (partner) supabase.rpc('push_subs_for', { target: partner.id }).then(({ data }) => setPartnerPhones(data ? (data as unknown[]).length : null))
+  }, [partner])
 
   async function saveName() {
     if (!name.trim() || name === me.name) return
@@ -63,6 +67,11 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             </>
           )}
           {msg && <p className="notice" style={{ textAlign: 'left' }}>{msg}</p>}
+          {partner && partnerPhones !== null && (
+            <p className="muted">{partnerPhones
+              ? <><b className="k-free">{partner.name}'s phone: notifications on ✓</b></>
+              : <><b className="k-busy">{partner.name}'s phone: notifications not on yet.</b> {partner.name} needs to open Strawbunny from the Home Screen, go to Settings and tap "Turn on notifications".</>}</p>
+          )}
         </div>
 
         <div className="card">
