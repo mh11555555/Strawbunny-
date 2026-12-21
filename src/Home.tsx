@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase, type Aspect, type Attention, type Message } from './lib/supabase'
 import { useCouple, useLive } from './lib/live'
 import { prettyDay, today } from './lib/dates'
-import { Bunny, Chat, Check, Gear, Heart, Kitty, Moon, Notes, Sparkle } from './components/Icons'
+import { Bunny, Calendar, Chat, Check, Gear, Heart, Kitty, Moon, Notes, Sparkle, Timer } from './components/Icons'
+import Toasts from './components/Toasts'
 import Us from './screens/Us'
 import Checkin from './screens/Checkin'
 import HerNotes from './screens/HerNotes'
@@ -10,8 +11,10 @@ import Goals from './screens/Goals'
 import Cycle from './screens/Cycle'
 import ChatScreen from './screens/ChatScreen'
 import Settings from './screens/Settings'
+import Dates from './screens/Dates'
+import Focus from './screens/Focus'
 
-export type Tab = 'us' | 'checkin' | 'notes' | 'goals' | 'cycle' | 'chat'
+export type Tab = 'us' | 'checkin' | 'notes' | 'goals' | 'cycle' | 'dates' | 'focus' | 'chat'
 
 const CHAT_SEEN = 'sb-chat-seen'
 
@@ -23,13 +26,17 @@ export default function Home() {
         { id: 'us', label: 'Us', icon: <Heart /> },
         { id: 'checkin', label: 'Check-in', icon: <Sparkle /> },
         { id: 'goals', label: 'Goals', icon: <Check /> },
-        { id: 'cycle', label: 'My cycle', icon: <Moon /> },
+        { id: 'cycle', label: 'Cycle', icon: <Moon /> },
+        { id: 'dates', label: 'Dates', icon: <Calendar /> },
+        { id: 'focus', label: 'Focus', icon: <Timer /> },
         { id: 'chat', label: 'Chat', icon: <Chat /> },
       ]
     : [
         { id: 'us', label: 'Us', icon: <Heart /> },
         { id: 'notes', label: 'Her notes', icon: <Notes /> },
         { id: 'goals', label: 'Goals', icon: <Check /> },
+        { id: 'dates', label: 'Dates', icon: <Calendar /> },
+        { id: 'focus', label: 'Focus', icon: <Timer /> },
         { id: 'chat', label: 'Chat', icon: <Chat /> },
       ]
 
@@ -58,7 +65,7 @@ export default function Home() {
     us: calls.length > 0 && tab !== 'us',
   }
 
-  if (settings) return <Settings onClose={() => setSettings(false)} />
+  if (settings) return <><Settings onClose={() => setSettings(false)} /><Toasts tab={tab} go={(t) => { setSettings(false); setTab(t) }} /></>
 
   return (
     <div className="app">
@@ -76,7 +83,10 @@ export default function Home() {
       {tab === 'notes' && <HerNotes />}
       {tab === 'goals' && <Goals />}
       {tab === 'cycle' && <Cycle />}
+      {tab === 'dates' && <Dates />}
+      {tab === 'focus' && <Focus />}
       {tab === 'chat' && <ChatScreen />}
+      <Toasts tab={tab} go={setTab} />
 
       <nav className="tabs">
         {tabs.map((t) => (

@@ -6,7 +6,8 @@ import { Heart, Plus, X } from '../components/Icons'
 import type { Tab } from '../Home'
 
 const TIMES = ['Right now', 'This morning', 'At lunch', 'This afternoon', 'This evening', 'Tonight']
-export const MOODS = ['Happy', 'Calm', 'Loved', 'Excited', 'Tired', 'Moody', 'Stressed', 'Sad', 'Clingy', 'Bored']
+export const MOODS = ['Happy', 'Moody', 'Calm', 'Loved', 'Excited', 'Silly', 'Tired', 'Sleepy', 'Hungry', 'Stressed', 'Sad', 'Clingy', 'Bored', 'Anxious']
+const MAX_MOODS = 5
 const STATUS_LABEL: Record<Status, string> = { free: 'Free', busy: 'Busy', maybe: 'Maybe busy' }
 
 export default function Us({ go }: { go: (t: Tab) => void }) {
@@ -57,7 +58,9 @@ function PartnerCard({ p, blocks }: { p: Profile; blocks: DayBlock[] }) {
   const [starts] = useLive<PeriodStart>('period_starts', p.couple_id, () =>
     supabase.from('period_starts').select('*').eq('user_id', p.id).order('start_date'), [p.id, p.share_cycle])
   const cyc = p.role === 'her' && p.share_cycle ? cycleInfo(starts.map((s) => s.start_date), p.cycle_length, p.period_length) : null
-  const mood = [p.mood, ...(p.feelings ?? [])].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(', ')
+  const moods = p.moods?.length ? p.moods : [p.mood].filter(Boolean)
+  const mood = moods.join(', ')
+  const focusing = p.focus_until && p.focus_until > new Date().toISOString()
 
   return (
     <div className="card">
@@ -68,7 +71,9 @@ function PartnerCard({ p, blocks }: { p: Profile; blocks: DayBlock[] }) {
         {cyc ? <div className="stat"><span className="tag">Cycle</span><span>Day {cyc.day}, {cyc.phase.toLowerCase()}</span></div>
           : <div className="stat"><span className="tag">Plans</span><span>{blocks.length ? `${blocks.length} today` : 'None set'}</span></div>}
       </div>
+      {focusing && <p className="notice" style={{ textAlign: 'left' }}>🎀 Focusing until {clock(p.focus_until!)}{p.focus_label ? ` · ${p.focus_label}` : ''}</p>}
       {p.status_note && <p>"{p.status_note}"</p>}
+      {p.feelings?.length > 0 && <p className="muted">Feeling: {p.feelings.join(', ')}</p>}
       {blocks.map((b) => (
         <div key={b.id} className="slot"><span>{hm(b.start_time)} – {hm(b.end_time)}</span><b className={`k-${b.kind}`}>{STATUS_LABEL[b.kind]}{b.note ? ` · ${b.note}` : ''}</b></div>
       ))}
@@ -83,6 +88,7 @@ function NeedYou({ sent, partnerName, reload }: { sent: Attention[]; partnerName
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
+  async function remove(id: string) { await supabase.from('attention').delete().eq('id', id); reload() }
   async function send() {
     setBusy(true)
     await supabase.from('attention').insert({ couple_id: me.couple_id, user_id: me.id, time_label: time, note: note.trim() })
@@ -98,7 +104,11 @@ function NeedYou({ sent, partnerName, reload }: { sent: Attention[]; partnerName
       <input className="input" placeholder="Add a note (optional)" value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} aria-label="Note" />
       <button className="btn" disabled={busy} onClick={send}>Send to {partnerName}</button>
       {sent.map((c) => (
-        <div key={c.id} className="slot"><span>{c.time_label}</span><b className={c.acked ? 'k-free' : 'k-maybe'}>{c.acked ? `${partnerName} is on it` : 'Sent'}</b></div>
+        <div key={c.id} className="slot">
+          <span>{c.time_label}{c.note ? <span className="muted"> · {c.note}</span> : null}</span>
+          <span className="row"><b className={c.acked ? 'k-free' : 'k-maybe'}>{c.acked ? `${partnerName} is on it` : 'Sent'}</b>
+            <button className="icon-btn" style={{ width: 36, height: 36 }} aria-label={`Delete ${c.time_label}`} onClick={() => remove(c.id)}><X /></button></span>
+        </div>
       ))}
     </div>
   )
@@ -164,14 +174,22 @@ function MyDay({ me, blocks, reload }: { me: Profile; blocks: DayBlock[]; reload
 
 function MyMood({ me }: { me: Profile }) {
   const { reloadProfiles } = useCouple()
-  async function pick(mood: string) {
-    await supabase.from('profiles').update({ mood: me.mood === mood ? '' : mood, updated_at: new Date().toISOString() }).eq('id', me.id)
+  const picked = me.moods ?? []
+  const full = picked.length >= MAX_MOODS
+  async function save(moods: string[]) {
+    await supabase.from('profiles').update({ moods, mood: moods[0] ?? '', updated_at: new Date().toISOString() }).eq('id', me.id)
     reloadProfiles()
   }
+  const toggle = (m: string) => picked.includes(m) ? save(picked.filter((x) => x !== m)) : !full && save([...picked, m])
   return (
     <div className="card">
-      <h2>How I feel</h2>
-      <div className="wrap">{MOODS.map((m) => <button key={m} className={`pill ${me.mood === m ? 'on' : ''}`} onClick={() => pick(m)}>{m}</button>)}</div>
+      <div className="between"><h2>How I feel</h2><span className="tag">{picked.length} of {MAX_MOODS}</span></div>
+      <p className="muted">{full ? 'That\'s 5! Tap one to swap it out.' : 'Pick up to 5.'}</p>
+      <div className="wrap">{MOODS.map((m) => {
+        const on = picked.includes(m)
+        return <button key={m} className={`pill ${on ? 'on' : ''}`} aria-pressed={on} disabled={!on && full} style={!on && full ? { opacity: .45 } : undefined} onClick={() => toggle(m)}>{m}</button>
+      })}</div>
+      {picked.length > 0 && <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => save([])}>Clear</button>}
     </div>
   )
 }

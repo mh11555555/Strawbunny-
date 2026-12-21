@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { notifyPartner, supabase, type Goal } from '../lib/supabase'
 import { useCouple, useLive } from '../lib/live'
-import { addMonths, isLastDaysOfMonth, monthStart, prettyMonth, today } from '../lib/dates'
+import { addDays, addMonths, isLastDaysOfMonth, monthStart, prettyMonth, shortDay, today } from '../lib/dates'
 import { Back, Tick, X } from '../components/Icons'
 
 export default function Goals() {
@@ -38,6 +38,8 @@ export default function Goals() {
       <GoalList title="Mine" goals={mine} editable={!pastMonth || scope === 'day'} canAdd={!pastMonth} scope={scope} period={period} reload={reload}
         onAllDone={() => notifyPartner(`${me.name || 'Your love'} finished all ${scope === 'day' ? "today's" : "this month's"} goals 🎉`, 'Go tell them you\'re proud!', './?tab=goals')} />
       {partner && <GoalList title={partner.name} goals={theirs} green scope={scope} period={period} reload={reload} />}
+
+      {(scope === 'day' || thisMonth) && <History scope={scope} />}
     </main>
   )
 }
@@ -86,6 +88,53 @@ function GoalList({ title, goals, editable, canAdd, green, scope, period, reload
           <button className="btn small" disabled={!text.trim()}>Add</button>
         </form>
       )}
+    </div>
+  )
+}
+
+/** Earlier days (last 60) or months (last 12), so goals don't disappear. */
+function History({ scope }: { scope: 'day' | 'month' }) {
+  const { me, partner } = useCouple()
+  const before = scope === 'day' ? today() : monthStart()
+  const since = scope === 'day' ? addDays(today(), -60) : addMonths(monthStart(), -12)
+  const [goals] = useLive<Goal>('goals', me.couple_id, () =>
+    supabase.from('goals').select('*').eq('scope', scope).lt('period', before).gte('period', since)
+      .order('period', { ascending: false }).order('created_at'), [scope, before])
+
+  const periods = [...new Set(goals.map((g) => g.period))]
+  const count = (list: Goal[]) => `${list.filter((g) => g.done).length}/${list.length}`
+  const people = [{ id: me.id, name: 'Me' }, ...(partner ? [{ id: partner.id, name: partner.name }] : [])]
+
+  return (
+    <div className="card">
+      <h2>{scope === 'day' ? 'Past days' : 'Past months'}</h2>
+      {!periods.length && <p className="muted">Nothing yet. Your {scope === 'day' ? 'daily' : 'monthly'} goals will be kept here.</p>}
+      {periods.map((p) => {
+        const items = goals.filter((g) => g.period === p)
+        return (
+          <details key={p} className="hist">
+            <summary>
+              <span>{scope === 'day' ? shortDay(p) : prettyMonth(p)}</span>
+              <span className="muted" style={{ fontWeight: 700 }}>{people.map((u) => `${u.name} ${count(items.filter((g) => g.user_id === u.id))}`).join(' · ')}</span>
+            </summary>
+            {people.map((u) => {
+              const list = items.filter((g) => g.user_id === u.id)
+              if (!list.length) return null
+              return (
+                <div key={u.id} style={{ marginTop: 6 }}>
+                  <span className="tag">{u.name}</span>
+                  {list.map((g) => (
+                    <div key={g.id} className={`goal ${g.done ? 'done' : ''}`} style={{ minHeight: 36 }}>
+                      <span className={`chk ${u.id !== me.id ? 'green' : ''} ${g.done ? 'on' : ''}`} style={{ width: 24, height: 24 }} aria-label={g.done ? 'done' : 'not done'}><Tick /></span>
+                      <span className="grow">{g.title}</span>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </details>
+        )
+      })}
     </div>
   )
 }

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase, type PeriodStart } from '../lib/supabase'
 import { useCouple, useLive } from '../lib/live'
 import { cycleInfo, parseYmd, today } from '../lib/dates'
 import { X } from '../components/Icons'
+import Switch from '../components/Switch'
 
 const FEELINGS = ['Cramps', 'Cravings', 'Bloated', 'Headache', 'Tired', 'Moody', 'Clingy', 'Emotional', 'Energetic', 'Happy', 'Cute', 'Need cuddles']
 
@@ -33,11 +34,11 @@ export default function Cycle() {
     <main className="scroll">
       <div className="card" style={{ alignItems: 'center', textAlign: 'center' }}>
         <svg width="180" height="180" viewBox="0 0 170 170" role="img" aria-label={info ? `Cycle day ${info.day} of ${info.length}` : 'No period logged yet'}>
-          <circle cx="85" cy="85" r={R} fill="none" stroke="#FCE4EC" strokeWidth="16" />
-          {info && <circle cx="85" cy="85" r={R} fill="none" stroke={info.phase === 'Period' ? '#E63950' : '#C72C63'} strokeWidth="16" strokeLinecap="round"
+          <circle cx="85" cy="85" r={R} fill="none" style={{ stroke: 'var(--ring)' }} strokeWidth="16" />
+          {info && <circle cx="85" cy="85" r={R} fill="none" style={{ stroke: info.phase === 'Period' ? 'var(--red)' : 'var(--pink)' }} strokeWidth="16" strokeLinecap="round"
             strokeDasharray={`${Math.max(4, frac * C)} ${C}`} transform="rotate(-90 85 85)" />}
-          <text x="85" y="80" textAnchor="middle" fontFamily="Fredoka" fontWeight="600" fontSize="32" fill="#4A2530">{info ? `Day ${info.day}` : '–'}</text>
-          <text x="85" y="104" textAnchor="middle" fontFamily="Nunito" fontWeight="700" fontSize="13" fill="#8A5A68">{info ? info.phase.toLowerCase() : 'log your period'}</text>
+          <text x="85" y="80" textAnchor="middle" fontFamily="Fredoka" fontWeight="600" fontSize="32" style={{ fill: 'var(--text)' }}>{info ? `Day ${info.day}` : '–'}</text>
+          <text x="85" y="104" textAnchor="middle" fontFamily="Nunito" fontWeight="700" fontSize="13" style={{ fill: 'var(--muted)' }}>{info ? info.phase.toLowerCase() : 'log your period'}</text>
         </svg>
         {info && <p className="muted">{info.phase === 'Late' ? `${info.day - info.length} day${info.day - info.length > 1 ? 's' : ''} later than usual` : `Next period in about ${info.nextIn} day${info.nextIn === 1 ? '' : 's'}`}</p>}
         {info && <p>{info.tipForHer}</p>}
@@ -63,19 +64,12 @@ export default function Cycle() {
       <div className="card">
         <div className="between" style={{ alignItems: 'center' }}>
           <span style={{ fontWeight: 700 }}>Share my cycle with {partner?.name || 'him'}</span>
-          <button role="switch" aria-checked={me.share_cycle} aria-label="Share my cycle" onClick={() => update({ share_cycle: !me.share_cycle })}
-            style={{ width: 52, height: 32, borderRadius: 999, border: 0, background: me.share_cycle ? 'var(--pink)' : '#E3C9D1', position: 'relative', flex: 'none' }}>
-            <span style={{ position: 'absolute', top: 4, left: me.share_cycle ? 24 : 4, width: 24, height: 24, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} />
-          </button>
+          <Switch on={me.share_cycle} label="Share my cycle" onChange={(on) => update({ share_cycle: on })} />
         </div>
         <p className="muted">{me.share_cycle ? 'He sees your cycle day and a tip on how to be sweet to you.' : 'Your cycle is private. Your mood and feelings are still shared.'}</p>
         <div className="row">
-          <label className="field grow">Usual cycle (days)
-            <input className="input" type="number" min={18} max={45} value={me.cycle_length} onChange={(e) => update({ cycle_length: Math.min(45, Math.max(18, Number(e.target.value) || 28)) })} />
-          </label>
-          <label className="field grow">Period lasts (days)
-            <input className="input" type="number" min={1} max={10} value={me.period_length} onChange={(e) => update({ period_length: Math.min(10, Math.max(1, Number(e.target.value) || 5)) })} />
-          </label>
+          <DaysField label="Usual cycle (days)" value={me.cycle_length} onSave={(n) => update({ cycle_length: n })} />
+          <DaysField label="Period lasts (days)" value={me.period_length} onSave={(n) => update({ period_length: n })} />
         </div>
       </div>
 
@@ -91,5 +85,23 @@ export default function Cycle() {
         </div>
       )}
     </main>
+  )
+}
+
+/** A number she can type freely; it is saved when she leaves the box or taps Done. */
+function DaysField({ label, value, onSave }: { label: string; value: number; onSave: (n: number) => void }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  function save() {
+    const n = Math.round(Number(text))
+    if (text.trim() && n >= 1 && n <= 400) { if (n !== value) onSave(n) }
+    else setText(String(value))
+  }
+  return (
+    <label className="field grow">{label}
+      <input className="input" type="text" inputMode="numeric" pattern="[0-9]*" value={text}
+        onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+        onBlur={save} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+    </label>
   )
 }

@@ -17,6 +17,9 @@ export type Profile = {
   status: Status
   status_note: string
   mood: string
+  moods: string[]
+  focus_until: string | null
+  focus_label: string
   feelings: string[]
   share_cycle: boolean
   cycle_length: number
@@ -28,6 +31,8 @@ export type Attention = { id: string; couple_id: string; user_id: string; day: s
 export type PeriodStart = { id: string; user_id: string; start_date: string }
 export type Aspect = { id: string; checkin_id: string; kind: string; text: string; answer: 'yes' | 'no' | null; reason: string; answered_at: string | null; created_at: string }
 export type Goal = { id: string; user_id: string; scope: 'day' | 'month'; period: string; title: string; done: boolean; created_at: string }
+export type Plan = { id: string; couple_id: string; user_id: string; kind: 'date' | 'study'; day: string; start_time: string | null; end_time: string | null; title: string; notes: string; joined: boolean; created_at: string }
+export type FocusSession = { id: string; user_id: string; started_at: string; minutes: number; label: string; pure: boolean; created_at: string }
 export type Message = { id: string; user_id: string; body: string; created_at: string }
 
 /** Call one of our server functions as the signed-in person. */

@@ -29,18 +29,41 @@ export async function whoami(req: Request) {
   return { db, me: me as Me, partner: partner as { id: string; name: string; role: string } | null };
 }
 
-/** Send a notification to every phone a person has turned notifications on for. */
-export async function pushTo(db: SupabaseClient, userId: string, title: string, body: string, url = "/") {
+export type PushResult = { phones: number; sent: number; errors: string[] };
+
+/**
+ * Send a notification to every phone a person has turned notifications on for.
+ * Uses fetch (not web-push's own HTTP code) so it runs the same on Supabase's servers,
+ * and reports what Apple or Google said, so problems are visible in the app.
+ */
+export async function pushTo(db: SupabaseClient, userId: string, title: string, body: string, url = "./"): Promise<PushResult> {
   const pub = Deno.env.get("VAPID_PUBLIC_KEY"), priv = Deno.env.get("VAPID_PRIVATE_KEY");
-  if (!pub || !priv) return;
-  webpush.setVapidDetails("mailto:strawbunny@example.com", pub, priv);
+  const result: PushResult = { phones: 0, sent: 0, errors: [] };
+  if (!pub || !priv) { result.errors.push("Notification keys are missing on the server."); return result; }
+  // Apple wants a real https or mailto contact here; a made-up address can be refused.
+  const subject = Deno.env.get("VAPID_SUBJECT") || "https://mh11555555.github.io/Strawbunny-/";
   const { data: subs } = await db.from("push_subs").select("endpoint,sub").eq("user_id", userId);
+  result.phones = subs?.length ?? 0;
   await Promise.all((subs ?? []).map(async (s) => {
     try {
-      await webpush.sendNotification(s.sub, JSON.stringify({ title, body, url }));
+      const req = webpush.generateRequestDetails(s.sub, JSON.stringify({ title, body, url }), {
+        vapidDetails: { subject, publicKey: pub, privateKey: priv },
+        TTL: 60 * 60 * 24,
+        urgency: "high",
+      });
+      const res = await fetch(req.endpoint, { method: req.method, headers: req.headers as Record<string, string>, body: req.body });
+      if (res.ok) { result.sent++; return; }
+      const why = (await res.text()).slice(0, 200);
+      if (res.status === 404 || res.status === 410) {
+        await db.from("push_subs").delete().eq("endpoint", s.endpoint);
+        result.errors.push(`A phone's notification link expired (${res.status}); turn notifications on again on that phone.`);
+      } else {
+        result.errors.push(`${new URL(req.endpoint).host} said ${res.status} ${why}`);
+      }
     } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) await db.from("push_subs").delete().eq("endpoint", s.endpoint);
+      result.errors.push((e as Error).message);
     }
   }));
+  if (result.errors.length) console.error("push problems", userId, result.errors);
+  return result;
 }

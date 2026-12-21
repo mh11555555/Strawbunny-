@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useCouple } from '../lib/live'
-import { enablePush, isInstalled, pushEnabled } from '../lib/push'
+import { enablePush, isInstalled, pushEnabled, pushSupported, sendTest } from '../lib/push'
+import { getTheme, setTheme } from '../lib/theme'
+import Switch from '../components/Switch'
 import { Back } from '../components/Icons'
 
 export default function Settings({ onClose }: { onClose: () => void }) {
@@ -10,6 +12,8 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState('')
   const [push, setPush] = useState<boolean | null>(null)
   const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [dark, setDark] = useState(getTheme() === 'dark')
 
   useEffect(() => {
     pushEnabled().then(setPush)
@@ -21,10 +25,20 @@ export default function Settings({ onClose }: { onClose: () => void }) {
     await supabase.from('profiles').update({ name: name.trim() }).eq('id', me.id)
     reloadProfiles()
   }
-  async function turnOnPush() {
-    setMsg('')
-    const err = await enablePush(me.id)
-    if (err) setMsg(err); else { setPush(true); setMsg('Notifications are on for this phone.') }
+  async function turnOnPush(fresh = false) {
+    setMsg(''); setBusy(true)
+    try {
+      const err = await enablePush(me.id, fresh)
+      if (err) setMsg(err)
+      else { setPush(true); setMsg(fresh ? 'Reconnected. Now tap "Send me a test".' : 'Notifications are on for this phone. Tap "Send me a test" to check.') }
+    } catch (e) {
+      setMsg(`Something went wrong: ${(e as Error).message}`)
+    }
+    setBusy(false)
+  }
+  async function test() {
+    setMsg('Sending…'); setBusy(true)
+    setMsg(await sendTest()); setBusy(false)
   }
 
   return (
@@ -38,15 +52,24 @@ export default function Settings({ onClose }: { onClose: () => void }) {
           <h2>Notifications</h2>
           {!isInstalled() ? (
             <p>To get notifications on iPhone, first add Strawbunny to your Home Screen: tap the Share button in Safari, then <b>Add to Home Screen</b>, and open it from there.</p>
-          ) : push ? (
-            <p>On for this phone.</p>
+          ) : !pushSupported() ? (
+            <p>This phone can't get web notifications. On iPhone you need iOS 16.4 or newer.</p>
           ) : (
             <>
-              <p>Get a ping when {partner?.name || 'your partner'} needs you, checks in or texts.</p>
-              <button className="btn" onClick={turnOnPush}>Turn on notifications</button>
+              <p>{push ? <><b className="k-free">On for this phone.</b> If pings don't arrive, tap "Send me a test".</> : `Get a ping when ${partner?.name || 'your partner'} needs you, checks in or texts.`}</p>
+              {!push && <button className="btn" disabled={busy} onClick={() => turnOnPush()}>Turn on notifications</button>}
+              {push && <button className="btn" disabled={busy} onClick={test}>Send me a test</button>}
+              {push && <button className="btn ghost small" disabled={busy} onClick={() => turnOnPush(true)}>Reconnect this phone</button>}
             </>
           )}
-          {msg && <p className="muted">{msg}</p>}
+          {msg && <p className="notice" style={{ textAlign: 'left' }}>{msg}</p>}
+        </div>
+
+        <div className="card">
+          <div className="between" style={{ alignItems: 'center' }}>
+            <span><b>Dark mode</b><br /><span className="muted">Black and dark pink, easier on the eyes 🎀</span></span>
+            <Switch on={dark} label="Dark mode" onChange={(on) => { setDark(on); setTheme(on ? 'dark' : 'light') }} />
+          </div>
         </div>
 
         <div className="card">

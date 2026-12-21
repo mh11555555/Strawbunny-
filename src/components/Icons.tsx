@@ -10,6 +10,8 @@ export const Moon = ({ size = 24 }: P) => stroke(size, <><circle cx="12" cy="12"
 export const Sparkle = ({ size = 24 }: P) => stroke(size, <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" />)
 export const Notes = ({ size = 24 }: P) => stroke(size, <><rect x="5" y="4" width="14" height="16" rx="3" /><path d="M9 9h6M9 13h6M9 17h3" /></>)
 export const Gear = ({ size = 22 }: P) => stroke(size, <><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" /></>)
+export const Calendar = ({ size = 24 }: P) => stroke(size, <><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /><path d="M12 17s-2.5-1.4-2.5-3a1.3 1.3 0 0 1 2.5-.6 1.3 1.3 0 0 1 2.5.6c0 1.6-2.5 3-2.5 3z" /></>)
+export const Timer = ({ size = 24 }: P) => stroke(size, <><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.5 2M10 3h4" /></>)
 export const Plus = ({ size = 20 }: P) => stroke(size, <path d="M12 5v14M5 12h14" />)
 export const X = ({ size = 18 }: P) => stroke(size, <path d="M6 6l12 12M18 6L6 18" />)
 export const Back = ({ size = 22 }: P) => stroke(size, <path d="M15 5l-7 7 7 7" />)
